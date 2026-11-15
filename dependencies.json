@@ -1,0 +1,22 @@
+{
+  "python": {
+    "version": "3.13.16",
+    "url": "https://www.python.org/ftp/python/3.13.16/python-3.13.16-embed-amd64.zip",
+    "sha256": "97dae5274cc54867065e8d5a3226e48c35017ed332a0fdb0e27d5b5821961297"
+  },
+  "windivert": {
+    "version": "2.2.2-A",
+    "url": "https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip",
+    "sha256": "63cb41763bb4b20f600b6de04e991a9c2be73279e317d4d82f237b150c5f3f15"
+  },
+  "windivert_source": {
+    "url": "https://api.github.com/repos/basil00/WinDivert/zipball/v2.2.2",
+    "sha256": "366f83f7243e3bb4972a25af2329c6cbd761bba215a00f9f38d9d45603d9d51d"
+  },
+  "desktop_build": {
+    "references_package": "Microsoft.NETFramework.ReferenceAssemblies.net48 1.0.3",
+    "url": "https://api.nuget.org/v3-flatcontainer/microsoft.netframework.referenceassemblies.net48/1.0.3/microsoft.netframework.referenceassemblies.net48.1.0.3.nupkg",
+    "sha256": "8a7e348538e7eb91351696911689f49e3d4f63f8bab517432bbe159b8b1104a2",
+    "shipped_in_distribution": false
+  }
+}

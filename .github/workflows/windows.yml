@@ -1,0 +1,81 @@
+name: Windows x64
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      archive: ${{ steps.version.outputs.archive }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - id: version
+        shell: pwsh
+        run: |
+          $version = python -c "import sys; sys.path.insert(0,'engine'); from core import VERSION; print(VERSION)"
+          if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid version' }
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+          "archive=SmartDNS-App-Bridge-v$version-Windows-x64.zip" >> $env:GITHUB_OUTPUT
+      - name: Fetch and verify dependencies
+        run: python tools/bootstrap_runtime.py
+      - name: Compile Windows GUI and verify UAC manifest
+        shell: powershell
+        run: ./engine/desktop/Build.ps1
+      - name: Test with the bundled Windows runtime
+        shell: pwsh
+        run: |
+          ./runtime/python.exe -B -X utf8 -m unittest discover -s engine/tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package portable ZIP
+        run: python tools/package.py --output "dist/${{ steps.version.outputs.archive }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+          path: dist
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.build.outputs.tag }}
+          ARCHIVE: ${{ needs.build.outputs.archive }}
+        shell: bash
+        run: |
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; leaving its assets intact."
+            exit 0
+          fi
+          cd dist
+          sha256sum -c "$ARCHIVE.sha256"
+          gh release create "$RELEASE_TAG" "$ARCHIVE" "$ARCHIVE.sha256" \
+            --target "$GITHUB_SHA" --title "SmartDNS App Bridge $RELEASE_TAG" \
+            --notes 'Портативная сборка Windows x64. Распакуйте ZIP целиком, запустите AppBridge.exe и впишите IPv4 своего SmartDNS AI Gateway в настройках. Python и WinDivert включены. Для интерфейса нужен .NET Framework 4.8.'

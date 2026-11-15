@@ -1,0 +1,5 @@
+# DNS suffixes; subdomains are included. Keep in sync with the VPS allowlist.
+chatgpt.com
+openai.com
+oaistatic.com
+oaiusercontent.com

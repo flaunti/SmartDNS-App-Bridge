@@ -1,0 +1,9 @@
+runtime/
+/AppBridge.exe
+/licenses/
+/logs/
+__pycache__/
+*.py[cod]
+/dist/
+/*.zip
+/SHA256SUMS.txt

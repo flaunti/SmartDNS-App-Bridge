@@ -1,0 +1,16 @@
+{
+  "gateway_ipv4": "",
+  "processes": [
+    "ChatGPT.exe",
+    "codex.exe"
+  ],
+  "domain_file": "domains.txt",
+  "listen_port": 18888,
+  "block_quic": true,
+  "launch_chatgpt": false,
+  "capture_priority": 30000,
+  "bypass_priority": -30000,
+  "hello_timeout": 5,
+  "connect_timeout": 12,
+  "max_connections": 128
+}
