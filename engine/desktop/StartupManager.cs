@@ -40,7 +40,7 @@ namespace SmartDNS {
             dynamic service=null,folder=null,task=null;
             try {
                 service=Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service",true));service.Connect();folder=service.GetFolder("\\");
-                try {task=folder.GetTask(taskName);}catch(COMException e){if(Missing(e))return false;throw;}
+                try {task=folder.GetTask(taskName);}catch(FileNotFoundException){return false;}catch(COMException e){if(Missing(e))return false;throw;}
                 return (bool)task.Enabled&&Matches((string)task.Xml,executable);
             } finally {Release(task);Release(folder);Release(service);}
         }
@@ -54,7 +54,7 @@ namespace SmartDNS {
                     task=folder.RegisterTask(taskName,Definition(executable,UserSid),6,UserSid,null,3,null);
                     if(!(bool)task.Enabled||!Matches((string)task.Xml,executable))throw new InvalidOperationException("Windows не подтвердила настройку автозапуска.");
                 } else {
-                    try {task=folder.GetTask(taskName);}catch(COMException e){if(Missing(e))return;throw;}
+                    try {task=folder.GetTask(taskName);}catch(FileNotFoundException){return;}catch(COMException e){if(Missing(e))return;throw;}
                     // Another portable copy may now own this user's startup entry.
                     if(Matches((string)task.Xml,executable))folder.DeleteTask(taskName,0);
                 }
