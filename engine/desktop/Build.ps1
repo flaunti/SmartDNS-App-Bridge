@@ -23,6 +23,7 @@ $arguments += @(
     ('/out:{0}' -f (Join-Path $root 'AppBridge.exe')),
     (Join-Path $PSScriptRoot 'AppBridge.cs'),
     (Join-Path $PSScriptRoot 'WindowLayout.cs'),
+    (Join-Path $PSScriptRoot 'Pages.cs'),
     (Join-Path $PSScriptRoot 'ChatGPTLauncher.cs'),
     (Join-Path $PSScriptRoot 'SoftCheckBox.cs'),
     (Join-Path $PSScriptRoot 'StartupManager.cs')

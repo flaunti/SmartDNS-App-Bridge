@@ -138,6 +138,55 @@ namespace SmartDNS {
                 }
             }
         }
+        static void AllPages(string output) {
+            using(var form=new AppForm(true,output,false,false)) {
+                form.TopMost=true;form.Show();Pump(100);Field<System.Windows.Forms.Timer>(form,"timer").Stop();
+                var overview=Field<Overview>(form,"overview");overview.Gateway="203.0.113.42";overview.Apps["ChatGPT.exe"]=0;overview.Apps["codex.exe"]=0;
+                foreach(string mode in new[]{"normal","compact","maximized"}) {
+                    if(mode=="compact")form.Size=new Size(650,540);
+                    if(mode=="maximized")form.WindowState=FormWindowState.Maximized;
+                    foreach(string page in new[]{"home","settings","logs"}) {
+                        Call(form,"ShowPage",page);Pump(150);
+                        var vp=Field<Panel>(form,"viewport");
+                        Assert(!vp.HorizontalScroll.Visible,page+" fits window width in "+mode);
+                        Label title=Field<Label>(form,page=="home"?"homeTitle":page=="settings"?"settingsTitle":"journalTitle");
+                        Assert(title.Height>=title.GetPreferredSize(new Size(title.Width,0)).Height,"Full title including descenders: "+mode+" / "+page);
+                        Assert(title.Font.SizeInPoints==19,"Consistent heading size: "+page);
+                        if(page=="logs") {
+                            var box=Field<RichTextBox>(form,"logBox");
+                            Assert(box.Font.SizeInPoints>=11&&!box.Visible&&Field<Label>(form,"emptyTitle").Visible,"Legible empty journal without scrollbars");
+                            var buttons=new[]{"diagnostic","logsFilter","copyLogs","folderButton"}.Select(n=>Field<SoftButton>(form,n)).ToArray();
+                            Assert(buttons.All(b=>b.Width>=TextRenderer.MeasureText(b.Text,b.Font).Width),"Toolbar captions fit "+mode);
+                        }
+                        if(page=="home") {
+                            var k=Field<SoftButton>(form,"connect");var t=Field<Label>(form,"stateTitle");
+                            Assert(!k.Bounds.IntersectsWith(t.Bounds),"Connection action clears status text "+mode);
+                        }
+                        using(var bm=new Bitmap(form.ClientSize.Width,form.ClientSize.Height)) {
+                            using(var g=Graphics.FromImage(bm))g.CopyFromScreen(form.PointToScreen(Point.Empty),Point.Empty,bm.Size);
+                            bm.Save(Path.Combine(output,mode+"-"+page+".png"));
+                        }
+                    }
+                }
+                form.WindowState=FormWindowState.Normal;form.Size=new Size(960,700);
+                overview.State="running";overview.Active=2;overview.ViaServer=23;overview.Direct=4;overview.Apps["ChatGPT.exe"]=1;
+                overview.Recent.Add(new System.Collections.Generic.Dictionary<string,object>{{"host","chatgpt.com"},{"route","GATEWAY"},{"result","ok"}});
+                Call(form,"ShowPage","home");Call(form,"UpdateSettingsState",true);Field<SoftButton>(form,"connect").Text="Отключить";Pump(80);
+                foreach(string phase in new[]{"running","events"}) {
+                    if(phase=="events"){
+                        Call(form,"ShowPage","logs");var box=Field<RichTextBox>(form,"logBox");
+                        string sample="12:30:01  INFO  Мост готов\n12:30:04  INFO  GATEWAY  chatgpt.com\n12:30:05  INFO  DIRECT  example.com";
+                        Call(form,"UpdateEmptyJournal",sample);box.Text=sample;
+                        Assert(box.Visible&&!Field<Label>(form,"emptyTitle").Visible,"Populated journal shows readable log");Pump(80);
+                    }
+                    using(var bm=new Bitmap(form.ClientSize.Width,form.ClientSize.Height)){
+                        using(var g=Graphics.FromImage(bm))g.CopyFromScreen(form.PointToScreen(Point.Empty),Point.Empty,bm.Size);
+                        bm.Save(Path.Combine(output,phase+".png"));
+                    }
+                }
+                form.Close();
+            }
+        }
         static void Layout(string output,float factor) {
             using(var form=new AppForm(true,output,false,false)) {
                 // Avoid preview's timer/screen capture: use DrawToBitmap without a display dependency.
@@ -189,7 +238,7 @@ namespace SmartDNS {
             try {
                 Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
                 string output=args[0];Directory.CreateDirectory(output);
-                StartupContract();LaunchContract();CheckboxContract();LiveWindow(output);
+                StartupContract();LaunchContract();CheckboxContract();LiveWindow(output);AllPages(output);
                 foreach(float factor in new[]{1f,1.25f,1.5f})Layout(output,factor);
                 Console.WriteLine("Desktop checks passed: "+checks);return 0;
             } catch(Exception e) {Console.Error.WriteLine(e);return 1;}

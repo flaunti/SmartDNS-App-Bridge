@@ -19,6 +19,8 @@ namespace SmartDNS {
             ArrangePages();
         }
         void BuildViewport() {
+            brand=TypeLabel(this,"SmartDNS",15,true);
+            brandIcon=new PictureBox {SizeMode=PictureBoxSizeMode.Zoom,Image=iconOff==null?null:iconOff.ToBitmap()};Controls.Add(brandIcon);
             foreach(var b in new[]{navHome,navSettings,navLogs})b.Font=new Font("Segoe UI",BodyPt);
             footer.Font=new Font("Segoe UI",HintPt);versionLabel.Font=footer.Font;
             viewport=new Panel {AutoScroll=true,BackColor=Theme.Bg};Controls.Add(viewport);
@@ -31,37 +33,36 @@ namespace SmartDNS {
             if(viewport==null||arranging||WindowState==FormWindowState.Minimized)return;
             arranging=true;
             try {
-                int pad=Px(24),gap=Px(8),x=pad,fh=Math.Max(Px(25),footer.Font.Height+Px(6));
-                foreach(var b in new[]{navHome,navSettings,navLogs}) {
-                    int w=TextRenderer.MeasureText(b.Text,b.Font).Width+Px(40);
-                    b.SetBounds(x,Px(15),w,Math.Max(Px(40),b.Font.Height+Px(14)));x+=w+gap;
-                }
-                int end=Px(88),bottom=ClientSize.Height-fh-Px(8);
-                footer.SetBounds(pad,bottom,Math.Max(1,ClientSize.Width-2*pad-end),fh);
-                versionLabel.SetBounds(ClientSize.Width-pad-end,bottom,end,fh);
-                int y=navHome.Bottom+Px(20);
-                viewport.SetBounds(pad,y,Math.Max(1,ClientSize.Width-2*pad),Math.Max(1,bottom-y-Px(10)));
-                // Reserve scrollbar space so wrapping is stable when the page begins to scroll.
-                int wPage=Math.Max(Px(540),viewport.Width-SystemInformation.VerticalScrollBarWidth);
+                int pad=Px(24),gap=Px(6),fh=Math.Max(Px(24),footer.Font.Height+Px(6)),w=ClientSize.Width;
+                int navWidth=0;
+                foreach(var b in new[]{navHome,navSettings,navLogs})navWidth+=ButtonWidth(b)+gap;
+                int x=w-pad-navWidth+gap,y=Px(14),nh=ButtonHeight(navHome);
+                brandIcon.SetBounds(pad,y+(nh-Px(26))/2,Px(26),Px(26));brand.SetBounds(brandIcon.Right+Px(8),y,Math.Max(1,x-brandIcon.Right-Px(16)),nh);
+                brand.Visible=brandIcon.Visible=x>Px(210);
+                foreach(var b in new[]{navHome,navSettings,navLogs}) {b.SetBounds(x,y,ButtonWidth(b),nh);x=b.Right+gap;}
+                int bottom=ClientSize.Height-fh-Px(8);
+                footer.SetBounds(pad,bottom,Math.Max(1,w-2*pad-Px(82)),fh);versionLabel.SetBounds(w-pad-Px(80),bottom,Px(80),fh);
+                y+=nh+Px(16);viewport.SetBounds(pad,y,Math.Max(1,w-2*pad),Math.Max(1,bottom-y-Px(10)));
+                int full=Math.Max(1,viewport.Width),h=viewport.Height;
+                Panel active=page=="settings"?settings:page=="logs"?logsPage:home;
+                // Measure at the available width first. Reserve a scrollbar only if it is needed.
+                int target=MeasurePage(full,h);
+                if(target>h){full=Math.Max(1,full-SystemInformation.VerticalScrollBarWidth);target=MeasurePage(full,h);}
                 var pos=viewport.AutoScrollPosition;
-                if(page=="settings") {
-                    settings.SetBounds(pos.X,pos.Y,wPage,Math.Max(Px(50),options.Height));
-                    options.Width=wPage;options.PerformLayout();settings.Height=options.Height;
-                } else if(page=="logs") {
-                    int w=Math.Max(Px(805),wPage),h=Math.Max(Px(510),viewport.Height);
-                    logsPage.SetBounds(pos.X,pos.Y,w,h);
-                    diagnosticOutput.Width=w;logBox.SetBounds(0,Px(188),w,h-Px(230));
-                    statusNotice.SetBounds(0,h-Px(32),w,Px(30));
-                } else {
-                    int w=Math.Min(wPage,Math.Max(Px(804),(int)(viewport.Height*804f/510)));
-                    w=Math.Max(w,Px(690));int h=(int)Math.Round(w*510f/804);
-                    home.SetBounds(pos.X+Math.Max(0,(wPage-w)/2),pos.Y,w,h);
-                    overview.Size=home.Size;
-                    connect.SetBounds(w*584/804,h*52/510,w*194/804,h*49/510);
-                    var journal=overview.Controls.OfType<SoftButton>().First(b=>b!=connect);
-                    journal.SetBounds(w*664/804,h*403/510,w*118/804,h*25/510);
-                }
+                active.SetBounds(0,Math.Max(Math.Min(0,h-target),pos.Y),full,target);
+                viewport.AutoScrollMinSize=new Size(0,target);
             } finally {arranging=false;}
+        }
+        int MeasurePage(int width,int height) {
+            if(page=="home")return LayoutDashboard(width,height);
+            if(page=="logs")return LayoutJournal(width,height);
+            settings.Width=width;
+            int y=Header(settingsTitle,settingsDescription,width);
+            // Give available height to the domain and process editors, within a useful range.
+            int listHeight=Math.Max(Px(112),Math.Min(Px(230),height-Px(415)));
+            processes.Parent.Height=domains.Parent.Height=listHeight;
+            options.Location=new Point(0,y);options.Width=width;options.PerformLayout();
+            return options.Bottom+Px(2);
         }
         Label Caption(string text,int pt,bool bold=false) {
             return new Label {Text=text,AutoSize=true,UseMnemonic=false,UseCompatibleTextRendering=false,
@@ -74,9 +75,9 @@ namespace SmartDNS {
         }
         TextBox Input(bool multi) {
             var box=new TextBox {Multiline=multi,AcceptsReturn=multi,BorderStyle=BorderStyle.None,Dock=DockStyle.Fill,
-                BackColor=Theme.Card,ForeColor=Theme.Text,Font=new Font("Segoe UI",BodyPt),
+                BackColor=Theme.Bg,ForeColor=Theme.Text,Font=new Font("Segoe UI",BodyPt),
                 WordWrap=false,ScrollBars=ScrollBars.None};
-            var panel=new Panel {Height=multi?132:46,Padding=new Padding(12,10,12,8),Dock=DockStyle.Top,BackColor=Theme.Card};
+            var panel=new Panel {Height=multi?132:46,Padding=new Padding(12,10,12,8),Dock=DockStyle.Top,BackColor=Theme.Bg};
             panel.Paint+=delegate(object sender,PaintEventArgs e){using(var pen=new Pen(Theme.Border))e.Graphics.DrawRectangle(pen,0,0,panel.Width-1,panel.Height-1);};
             if(multi) {
                 EventHandler update=delegate{
@@ -92,14 +93,14 @@ namespace SmartDNS {
             return new SoftCheckBox {Text=text,Font=new Font("Segoe UI",BodyPt),AutoSize=true,Anchor=AnchorStyles.Left|AnchorStyles.Right};
         }
         void BuildSettings() {
-            options=new TableLayoutPanel {AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=3,RowCount=11,
-                GrowStyle=TableLayoutPanelGrowStyle.FixedSize,Padding=new Padding(1),BackColor=Theme.Bg};
+            options=new TableLayoutPanel {AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=3,RowCount=12,
+                GrowStyle=TableLayoutPanelGrowStyle.FixedSize,Padding=new Padding(18,14,18,14),BackColor=Theme.Card};
             options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));options.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,28));
             options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,50));
             for(int i=0;i<options.RowCount;i++)options.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             settings.Controls.Add(options);
-            Cell(Caption("Настройки подключения",19,true),0,0,3,0,4);
-            Cell(Caption("Настройки подключения применяются при следующем включении моста.",HintPt),0,1,3,0,20);
+            settingsTitle=TypeLabel(settings,"Настройки подключения",19,true);
+            settingsDescription=TypeLabel(settings,"Выберите приложения и домены, которые будут работать через ваш сервер.",HintPt);
             Cell(Caption("Адрес сервера",BodyPt,true),0,2,1,0,6);
             Cell(Caption("Транспорт",BodyPt,true),2,2,1,0,6);
             server=Input(false);Cell(server.Parent,0,3,1,0,0);
@@ -111,15 +112,18 @@ namespace SmartDNS {
             Cell(Caption("По одному имени .exe на строку",HintPt),0,7,1,6,20);
             Cell(Caption("Домены должны быть разрешены и на VPS",HintPt),2,7,1,6,20);
             startWithWindows=Option("Запускать с Windows");launchChatGPT=Option("Запускать ChatGPT при подключении");
-            Cell(startWithWindows,0,8,1,0,0);Cell(launchChatGPT,2,8,1,0,0);
+            Cell(Caption("Запуск",BodyPt,true),0,8,3,1,5);Cell(startWithWindows,0,9,1,0,0);Cell(launchChatGPT,2,9,1,0,0);
             startWithWindows.CheckedChanged+=async delegate{if(!loadingStartup)await ChangeStartup();};
-            Cell(Caption("Сохраняется сразу · запуск в трей",HintPt),0,9,1,5,16);
-            Cell(Caption("После готовности моста, без повторного запуска",HintPt),2,9,1,5,16);
-            settingsNotice=Caption("",HintPt);Cell(settingsNotice,0,10,1,6,8);
+            Cell(Caption("Сохраняется сразу · запуск в трей",HintPt),0,10,1,5,16);
+            Cell(Caption("После готовности моста, без повторного запуска",HintPt),2,10,1,5,16);
+            settingsNotice=Caption("",HintPt);Cell(settingsNotice,0,11,1,6,8);
             save=new SoftButton {Text="Сохранить",Primary=true,Size=new Size(170,44),Anchor=AnchorStyles.Right,Font=new Font("Segoe UI",BodyPt)};
-            Cell(save,2,10,1,4,8);save.Click+=async delegate{await SaveSettings();};
-            options.Dock=DockStyle.Top;
-            options.SizeChanged+=delegate{if(settings.Height!=options.Height)settings.Height=options.Height;};
+            Cell(save,2,11,1,4,8);save.Click+=async delegate{await SaveSettings();};
+            options.AutoSize=false;
+            options.Layout+=delegate {int preferred=options.GetPreferredSize(new Size(options.Width,0)).Height;
+                if(preferred>0&&preferred!=options.Height)options.Height=preferred;};
+            options.Paint+=delegate(object sender,PaintEventArgs e){using(var pen=new Pen(Theme.Border))e.Graphics.DrawRectangle(pen,0,0,options.Width-1,options.Height-1);};
+            foreach(Control c in options.Controls)if(c is Label||c is SoftCheckBox||c is SoftButton)c.BackColor=Theme.Card;
             options.PerformLayout();
         }
     }
