@@ -21,15 +21,15 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Selective application routing for SmartDNS AI Gateway")]
 [assembly: AssemblyCompany("Flaunti")]
 [assembly: AssemblyProduct("SmartDNS App Bridge")]
-[assembly: AssemblyVersion("0.1.5.0")]
-[assembly: AssemblyFileVersion("0.1.5.0")]
+[assembly: AssemblyVersion("0.1.6.0")]
+[assembly: AssemblyFileVersion("0.1.6.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8",FrameworkDisplayName=".NET Framework 4.8")]
 
 namespace SmartDNS {
     static class Theme {
         public static readonly Color Bg = Color.FromArgb(15,17,24), Card = Color.FromArgb(24,27,38),
             Border = Color.FromArgb(41,45,61), Text = Color.FromArgb(238,240,248),
-            Muted = Color.FromArgb(143,151,172), Purple = Color.FromArgb(157,128,255),
+            Muted = Color.FromArgb(143,151,172), ReadOnlyText = Color.FromArgb(184,190,207), Purple = Color.FromArgb(157,128,255),
             PurpleFill = Color.FromArgb(115,82,220), Green = Color.FromArgb(100,216,168),
             Amber = Color.FromArgb(239,188,103), Red = Color.FromArgb(242,133,144);
         public static GraphicsPath Round(RectangleF r, float radius) {
@@ -97,7 +97,7 @@ namespace SmartDNS {
             if(pressed&&Enabled)fill=Primary?Color.FromArgb(92,62,188):Color.FromArgb(52,48,73);
             if(!Enabled)fill=Color.FromArgb(36,37,48);
             float scale=g.DpiX/96f;
-            Theme.Box(g,new RectangleF(.5f,.5f,Width-1,Height-1),fill,Math.Min(9*scale,(Height-1)/2),Quiet?null:(Color?)Theme.Border);
+            Theme.Box(g,new RectangleF(.5f,.5f,Width-1,Height-1),fill,Math.Min(9*scale,(Height-1)/2),((Focused&&ShowFocusCues)||isDefault)?(Color?)Theme.Purple:(Quiet?null:(Color?)Theme.Border));
             Color text=!Enabled?Theme.Muted:(Selected?Theme.Purple:Theme.Text);
             if(Glyph.Length>0) {
                 float cx=Width/2f,cy=Height/2f,d=Math.Min(Width,Height)*.15f;
@@ -107,7 +107,6 @@ namespace SmartDNS {
                 }
             } else using(var brush=new SolidBrush(text)) using(var format=new StringFormat {Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap})
                 g.DrawString(Text,Font,brush,new RectangleF(8,0,Math.Max(1,Width-16),Height),format);
-            if((Focused&&ShowFocusCues)||isDefault)using(var pen=new Pen(Theme.Purple)){pen.DashStyle=DashStyle.Dot;using(var path=Theme.Round(new RectangleF(4,4,Width-9,Height-9),Math.Min(5*scale,(Height-9)/2)))g.DrawPath(pen,path);}
         }
         protected override AccessibleObject CreateAccessibilityInstance(){return new ButtonAccessible(this);}
         class ButtonAccessible : ControlAccessibleObject {
@@ -198,7 +197,8 @@ namespace SmartDNS {
         NotifyIcon tray; Icon iconOn,iconOff;
         SoftButton connect,diagnostic,navHome,navSettings,navLogs,save,logsFilter,copyLogs;
         Overview overview; Panel home,settings,logsPage; Label footer,statusNotice,settingsNotice,diagnosticOutput;
-        TextBox server,processes,domains,logBox; CheckBox quic,launchChatGPT; Process child;
+        TextBox server,processes,domains,logBox; SoftCheckBox quic,launchChatGPT,startWithWindows; Process child;
+        bool loadingStartup,startupBusy; string startupError="",startupFeedback="";
         Dictionary<string,object> config,status; bool busy,exiting,showErrorsOnly,probeOK,saving,stopping; int tick; string actionError="",page="home",state="stopped",settingsFeedback="",probeDetails="";
         DateTime pendingUntil=DateTime.MinValue; Task<CommandResult> probeTask;
         Task<string> childOutput,childError;
@@ -223,17 +223,17 @@ namespace SmartDNS {
         [DllImport("user32.dll")] static extern bool ReleaseCapture();
         [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h,int msg,int w,int l);
         [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int a,ref int v,int size);
-        public AppForm(bool previewMode,string output) {
+        public AppForm(bool previewMode,string output,bool autoStart=false,bool capturePreview=true) {
             preview=previewMode; previewDir=output;
             Text="SmartDNS App Bridge"; Font=new Font("Segoe UI",9); ForeColor=Theme.Text; BackColor=Theme.Bg;
             AutoScaleDimensions=new SizeF(96,96); AutoScaleMode=AutoScaleMode.Dpi;
             ClientSize=new Size(860,720); FormBorderStyle=FormBorderStyle.None; StartPosition=FormStartPosition.CenterScreen;
             DoubleBuffered=true; MaximizeBox=false; MinimizeBox=true; KeyPreview=true;
             iconOn=LoadIcon("AppBridge.ico"); iconOff=LoadIcon("AppBridgeOff.ico"); if(iconOn!=null) Icon=iconOn;
-            Build(); LoadSettings();
+            Build(); LoadSettings(); LoadStartup();
             if(!preview) SetupTray();
             timer.Interval=500; timer.Tick+=delegate { RefreshState(); }; timer.Start();
-            Shown+=delegate { FitToScreen(); if(preview) {var capture=new System.Windows.Forms.Timer();capture.Interval=250;capture.Tick+=delegate{capture.Stop();CapturePreview();capture.Dispose();};capture.Start();} else { RefreshState(); if(!IsBackendRunning()&&actionError.Length==0)RequireGateway(); try { int v=2; DwmSetWindowAttribute(Handle,33,ref v,4); } catch { } } };
+            Shown+=delegate { FitToScreen(); if(preview) {if(capturePreview){var capture=new System.Windows.Forms.Timer();capture.Interval=250;capture.Tick+=delegate{capture.Stop();CapturePreview();capture.Dispose();};capture.Start();}} else { RefreshState(); if(autoStart)Hide(); else if(!IsBackendRunning()&&actionError.Length==0)RequireGateway(); try { int v=2; DwmSetWindowAttribute(Handle,33,ref v,4); } catch { } } };
             FormClosing+=OnClosing; FormClosed+=delegate { CancelChatGPT();timer.Stop(); if(tray!=null) { tray.Visible=false; tray.Dispose(); } if(iconOn!=null)iconOn.Dispose(); if(iconOff!=null)iconOff.Dispose(); };
             KeyDown+=delegate(object sender,KeyEventArgs e) { if(e.KeyCode==Keys.Escape) { if(!preview)Hide(); } };
         }
@@ -279,14 +279,17 @@ namespace SmartDNS {
             LabelAt(settings,"Настройки подключения",0,0,650,35,19,true);
             LabelAt(settings,"Изменения применяются при следующем включении моста.",0,42,790,25,9,false,Theme.Muted);
             LabelAt(settings,"Адрес сервера",0,85,300,24,10,true); server=Field(settings,0,114,350,43);
-            quic=new CheckBox {Text="Предпочитать TCP",Location=new Point(388,119),Size=new Size(390,25),Font=new Font("Segoe UI",10),ForeColor=Theme.Text,BackColor=Theme.Bg}; settings.Controls.Add(quic);
+            quic=new SoftCheckBox {Text="Предпочитать TCP",Location=new Point(388,119),Size=new Size(390,25),Font=new Font("Segoe UI",10),ForeColor=Theme.Text,BackColor=Theme.Bg}; settings.Controls.Add(quic);
             LabelAt(settings,"Отключать QUIC только для выбранных приложений",388,150,410,24,8,false,Theme.Muted);
             LabelAt(settings,"Приложения",0,180,350,26,10,true); LabelAt(settings,"Домены через сервер",388,180,400,26,10,true);
             processes=Field(settings,0,214,350,119,true); domains=Field(settings,388,214,415,119,true);
             LabelAt(settings,"По одному имени .exe на строку",0,344,350,24,8,false,Theme.Muted);
             LabelAt(settings,"Домены должны быть разрешены и на VPS",388,344,410,24,8,false,Theme.Muted);
-            launchChatGPT=new CheckBox {Text="Запускать ChatGPT после включения моста",Location=new Point(0,382),Size=new Size(790,27),Font=new Font("Segoe UI",10),ForeColor=Theme.Text,BackColor=Theme.Bg};settings.Controls.Add(launchChatGPT);
-            LabelAt(settings,"Уже открытый ChatGPT не перезапускается.",0,413,790,22,8,false,Theme.Muted);
+            startWithWindows=new SoftCheckBox {Text="Запускать с Windows",Location=new Point(0,378),Size=new Size(350,28)};settings.Controls.Add(startWithWindows);
+            LabelAt(settings,"Сохраняется сразу · запуск в трей",0,412,350,23,8,false,Theme.Muted);
+            startWithWindows.CheckedChanged+=async delegate {if(!loadingStartup)await ChangeStartup();};
+            launchChatGPT=new SoftCheckBox {Text="Запускать ChatGPT при подключении",Location=new Point(388,378),Size=new Size(415,28)};settings.Controls.Add(launchChatGPT);
+            LabelAt(settings,"После готовности моста, без повторного запуска.",388,412,415,23,8,false,Theme.Muted);
             settingsNotice=LabelAt(settings,"",0,452,565,43,9,false,Theme.Muted);((SmoothLabel)settingsNotice).Wrap=true;
             save=ButtonAt(settings,"Сохранить",614,449,189,46,true); save.Click+=async delegate { await SaveSettings(); };
             logsPage=new Panel {Location=home.Location,Size=home.Size,BackColor=Theme.Bg,Visible=false}; Controls.Add(logsPage);
@@ -301,13 +304,13 @@ namespace SmartDNS {
                 BorderStyle=BorderStyle.FixedSingle,BackColor=Theme.Card,ForeColor=Theme.Muted,Font=new Font("Consolas",8),MaxLength=0}; logsPage.Controls.Add(logBox);
             statusNotice=LabelAt(logsPage,"",0,481,803,29,9,false,Theme.Amber);
             footer=LabelAt(this,"",28,688,690,22,8,false,Theme.Muted);
-            LabelAt(this,"v0.1.5",771,688,65,22,8,false,Theme.Muted);
+            LabelAt(this,"v0.1.6",771,688,65,22,8,false,Theme.Muted);
             ShowPage("home");
         }
         protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); using(var p=new Pen(Theme.Border)) e.Graphics.DrawRectangle(p,0,0,Width-1,Height-1); }
         void ShowPage(string selected) { page=selected; home.Visible=selected=="home"; settings.Visible=selected=="settings"; logsPage.Visible=selected=="logs";
             navHome.Selected=selected=="home"; navSettings.Selected=selected=="settings"; navLogs.Selected=selected=="logs";
-            navHome.Invalidate();navSettings.Invalidate();navLogs.Invalidate(); if(selected=="logs")RefreshLog(); }
+            navHome.Invalidate();navSettings.Invalidate();navLogs.Invalidate(); if(selected=="logs")RefreshLog();if(selected!="settings")startupFeedback=""; }
         string ReadShared(string path) { using(var s=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) using(var r=new StreamReader(s,Encoding.UTF8,true)) return r.ReadToEnd(); }
         Dictionary<string,object> ReadJson(string path) { return json.DeserializeObject(ReadShared(path)) as Dictionary<string,object>; }
         void LoadSettings() {
@@ -318,6 +321,26 @@ namespace SmartDNS {
                 launchChatGPT.Checked=config.ContainsKey("launch_chatgpt")&&Convert.ToBoolean(config["launch_chatgpt"]);
                 overview.Gateway=server.Text; UpdateApps();
             } catch(Exception e){try{Directory.CreateDirectory(Path.Combine(root,"logs"));File.AppendAllText(Path.Combine(root,"logs","desktop.log"),DateTime.Now.ToString("s")+" ERROR settings: "+e+Environment.NewLine,Encoding.UTF8);}catch{}actionError="Не удалось прочитать настройки: "+e.Message; settingsNotice.Text=actionError;}
+        }
+        void LoadStartup() {
+            loadingStartup=true;
+            try { startWithWindows.Checked=!preview&&StartupManager.IsEnabled(Application.ExecutablePath); }
+            catch(Exception e) {startupError="Не удалось прочитать автозапуск: "+e.Message;DesktopLog("WARNING Startup: "+e.Message);}
+            finally {loadingStartup=false;}
+        }
+        async Task ChangeStartup() {
+            if(preview||startupBusy)return;
+            bool requested=startWithWindows.Checked;
+            startupBusy=true;startWithWindows.Enabled=false;
+            try {
+                await Task.Run(delegate {StartupManager.SetEnabled(Application.ExecutablePath,requested);});
+                startupFeedback=requested?"Автозапуск включён. Bridge откроется в трее при входе в Windows.":"Автозапуск Windows отключён.";
+                settingsNotice.ForeColor=Theme.Green;
+            } catch(Exception e) {
+                loadingStartup=true;startWithWindows.Checked=!requested;loadingStartup=false;
+                startupFeedback="Не удалось изменить автозапуск: "+e.Message;settingsNotice.ForeColor=Theme.Amber;
+                DesktopLog("WARNING Startup: "+e.Message);
+            } finally {startupBusy=false;RefreshState();}
         }
         bool IsBackendRunning() {
             if(preview) return state=="running";
@@ -372,11 +395,18 @@ namespace SmartDNS {
             overview.State=state; overview.Phase++; overview.ServerStatus=probeOK?"TLS до сервера работает":"Сервер не проверен";
             connect.Text=state=="starting"?"Запуск…":state=="stopping"?"Остановка…":running?"Отключить":"Включить";
             connect.Enabled=!busy&&state!="stopping"; connect.Primary=!running; connect.Invalidate(); overview.Invalidate();
-            server.Enabled=processes.Enabled=domains.Enabled=quic.Enabled=launchChatGPT.Enabled=save.Enabled=!running&&!busy;
-            settingsNotice.Text=running?"Чтобы изменить настройки, сначала отключите мост.":settingsFeedback.Length>0?settingsFeedback:"Поддомены учитываются автоматически.";
+            UpdateSettingsState(running);
             footer.Text=(overview.Zapret?"zapret обнаружен":"zapret не обнаружен")+"   ·   Закрытие окна сворачивает приложение в трей";
             if(tray!=null) {tray.Text="SmartDNS App Bridge — "+(state=="running"?"включён":state=="starting"?"запускается":state=="stopping"?"останавливается":"выключен");tray.Icon=state=="running"?iconOn:iconOff;}
             if(tick%10==0)UpdateApps(); if(page=="logs"&&tick%2==0)RefreshLog();
+        }
+        void UpdateSettingsState(bool running) {
+            bool locked=running||busy||saving;
+            server.ReadOnly=processes.ReadOnly=domains.ReadOnly=locked;
+            server.ForeColor=processes.ForeColor=domains.ForeColor=locked?Theme.ReadOnlyText:Theme.Text;
+            quic.Enabled=launchChatGPT.Enabled=save.Enabled=!locked;
+            startWithWindows.Enabled=!startupBusy&&startupError.Length==0;
+            settingsNotice.Text=startupError.Length>0?startupError:startupFeedback.Length>0?startupFeedback:running?"Мост включён. Автозапуск Windows можно менять; для остальных настроек отключите мост.":settingsFeedback.Length>0?settingsFeedback:"Поддомены учитываются автоматически.";
         }
         async Task<CommandResult> Command(string args,string input=null,int timeout=30000) {
             return await Task.Run(delegate {
@@ -514,7 +544,7 @@ namespace SmartDNS {
         void Restore() {Show();WindowState=FormWindowState.Normal;Activate();}
         void OnClosing(object sender,FormClosingEventArgs e) {if(preview||exiting||e.CloseReason==CloseReason.WindowsShutDown)return;e.Cancel=true;Hide();}
         async Task ExitApp() {
-            if(saving||busy){Restore();return;}
+            if(saving||busy||startupBusy){Restore();return;}
             if(IsBackendRunning()) {Restore();if(!await StopBackend(true))return;}
             CancelChatGPT();exiting=true;Close();
         }
@@ -536,10 +566,11 @@ namespace SmartDNS {
             overview.Active=8;overview.ViaServer=126;overview.Direct=41;overview.Apps=new Dictionary<string,int>{{"ChatGPT.exe",5},{"codex.exe",1}};
             overview.Recent=new List<Dictionary<string,object>> {new Dictionary<string,object>{{"host","chatgpt.com"},{"route","GATEWAY"},{"result","ok"},{"time",1792080000}},new Dictionary<string,object>{{"host","auth.openai.com"},{"route","GATEWAY"},{"result","ok"},{"time",1792079997}}};
             connect.Text="Отключить";connect.Primary=false;footer.Text="zapret обнаружен   ·   Закрытие окна сворачивает приложение в трей";
+            UpdateSettingsState(true);
             Directory.CreateDirectory(previewDir);ShowPage("home");Render("AppBridge-dashboard.png");
             server.Text="203.0.113.42";ShowPage("settings");Render("AppBridge-settings.png");
             ShowPage("logs");diagnosticOutput.Text="Сервер доступен. TLS-сертификат chatgpt.com проверен.";diagnosticOutput.ForeColor=Theme.Green;
-            logBox.Text="2026-10-16 03:42:01 INFO READY v0.1.5\r\n2026-10-16 03:42:03 INFO GATEWAY | host=chatgpt.com\r\n2026-10-16 03:42:04 INFO GATEWAY | host=auth.openai.com\r\n2026-10-16 03:42:05 INFO DIRECT | host=example.com";
+            logBox.Text="2026-10-16 03:42:01 INFO READY v0.1.6\r\n2026-10-16 03:42:03 INFO GATEWAY | host=chatgpt.com\r\n2026-10-16 03:42:04 INFO GATEWAY | host=auth.openai.com\r\n2026-10-16 03:42:05 INFO DIRECT | host=example.com";
             Render("AppBridge-journal.png");exiting=true;Close();
         }
         void Render(string name) {overview.Refresh();Invalidate(true);Update();Application.DoEvents();using(var bitmap=new Bitmap(Width,Height)) {using(var g=Graphics.FromImage(bitmap))g.CopyFromScreen(PointToScreen(Point.Empty),Point.Empty,Size);bitmap.Save(Path.Combine(previewDir,name),System.Drawing.Imaging.ImageFormat.Png);}}
@@ -557,7 +588,7 @@ namespace SmartDNS {
                 if(!preview&&!IsAdministrator()) {
                     if(args.Contains("--elevated"))throw new InvalidOperationException("Windows не предоставила права администратора. Для запуска WinDivert нужны повышенные права.");
                     try {
-                        using(var elevated=Process.Start(new ProcessStartInfo(Application.ExecutablePath,"--elevated") {
+                        using(var elevated=Process.Start(new ProcessStartInfo(Application.ExecutablePath,args.Contains("--autostart")?"--elevated --autostart":"--elevated") {
                             UseShellExecute=true,Verb="runas",WorkingDirectory=AppDomain.CurrentDomain.BaseDirectory})){}
                         return 0;
                     } catch(System.ComponentModel.Win32Exception e) {
@@ -566,9 +597,9 @@ namespace SmartDNS {
                         return 1;
                     }
                 }
-                if(!preview) {bool created;single=new Mutex(false,@"Global\SmartDNS.AppBridge.Desktop.v01",out created);if(!created){MessageBox.Show("App Bridge уже открыт. Найдите значок в трее.","SmartDNS App Bridge",MessageBoxButtons.OK,MessageBoxIcon.Information);return 0;}}
+                if(!preview) {bool created;single=new Mutex(false,@"Global\SmartDNS.AppBridge.Desktop.v01",out created);if(!created){if(args.Contains("--autostart"))return 0;MessageBox.Show("App Bridge уже открыт. Найдите значок в трее.","SmartDNS App Bridge",MessageBoxButtons.OK,MessageBoxIcon.Information);return 0;}}
                 Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new AppForm(preview,preview?args[1]:null));return 0;
+                Application.Run(new AppForm(preview,preview?args[1]:null,args.Contains("--autostart")));return 0;
             } catch(Exception e){if(preview){Console.Error.WriteLine(e);return 1;}MessageBox.Show("Не удалось открыть App Bridge.\n\n"+e.Message,"SmartDNS App Bridge",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}
             finally{if(single!=null)single.Dispose();}
         }

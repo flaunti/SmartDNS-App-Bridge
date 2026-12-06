@@ -1,3 +1,4 @@
+param([switch]$RunDesktopTests)
 $ErrorActionPreference = 'Stop'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $csc = Join-Path $framework 'csc.exe'
@@ -12,7 +13,7 @@ try {
 & $python $resourceTool build $resources
 if ($LASTEXITCODE -ne 0) { throw 'Resource generation failed.' }
 $arguments = @('/nologo','/codepage:65001','/noconfig','/nostdlib+','/target:winexe','/platform:x64','/optimize+','/warnaserror+')
-foreach ($name in @('mscorlib','System','System.Core','System.Windows.Forms','System.Drawing','System.Web.Extensions','Accessibility','Microsoft.CSharp')) {
+foreach ($name in @('mscorlib','System','System.Core','System.Windows.Forms','System.Drawing','System.Web.Extensions','Accessibility','Microsoft.CSharp','System.Xml')) {
     $arguments += ('/reference:{0}' -f (Join-Path $references ($name + '.dll')))
 }
 $arguments += @(
@@ -21,13 +22,26 @@ $arguments += @(
     ('/resource:{0},AppBridgeOff.ico' -f (Join-Path $PSScriptRoot 'AppBridgeOff.ico')),
     ('/out:{0}' -f (Join-Path $root 'AppBridge.exe')),
     (Join-Path $PSScriptRoot 'AppBridge.cs'),
-    (Join-Path $PSScriptRoot 'ChatGPTLauncher.cs')
+    (Join-Path $PSScriptRoot 'ChatGPTLauncher.cs'),
+    (Join-Path $PSScriptRoot 'SoftCheckBox.cs'),
+    (Join-Path $PSScriptRoot 'StartupManager.cs')
 )
 & $csc @arguments
 if ($LASTEXITCODE -ne 0) { throw 'Compilation failed.' }
 & $python $resourceTool verify (Join-Path $root 'AppBridge.exe')
 if ($LASTEXITCODE -ne 0) { throw 'PE resource verification failed.' }
 Write-Host (Join-Path $root 'AppBridge.exe')
+if ($RunDesktopTests) {
+    $testExe = Join-Path $root 'DesktopTests.exe'
+    try {
+        $testArguments = @($arguments | Where-Object { $_ -notlike '/win32res:*' -and $_ -notlike '/out:*' -and $_ -ne '/target:winexe' })
+        $testArguments += @('/target:exe','/main:SmartDNS.DesktopTests',('/out:{0}' -f $testExe),(Join-Path $PSScriptRoot 'tests\DesktopTests.cs'))
+        & $csc @testArguments
+        if ($LASTEXITCODE -ne 0) { throw 'Desktop test compilation failed.' }
+        & $testExe (Join-Path $root 'ui-checks')
+        if ($LASTEXITCODE -ne 0) { throw 'Desktop tests failed.' }
+    } finally { Remove-Item -LiteralPath $testExe -Force -ErrorAction SilentlyContinue }
+}
 } finally {
     Remove-Item -LiteralPath $resources -Force -ErrorAction SilentlyContinue
 }

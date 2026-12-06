@@ -36,7 +36,13 @@ jobs:
         run: python tools/bootstrap_runtime.py
       - name: Compile Windows GUI and verify UAC manifest
         shell: powershell
-        run: ./engine/desktop/Build.ps1
+        run: ./engine/desktop/Build.ps1 -RunDesktopTests
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: desktop-ui-checks
+          path: ui-checks/
+          if-no-files-found: warn
       - name: Test with the bundled Windows runtime
         shell: pwsh
         run: |

@@ -7,3 +7,6 @@ __pycache__/
 /dist/
 /*.zip
 /SHA256SUMS.txt
+
+/DesktopTests.exe
+/ui-checks/
