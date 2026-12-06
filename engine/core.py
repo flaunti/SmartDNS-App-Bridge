@@ -6,7 +6,7 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
-VERSION = '0.1.7'
+VERSION = '0.1.8'
 
 
 def normalize_host(value: str) -> str:

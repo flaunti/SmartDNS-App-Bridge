@@ -17,12 +17,13 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("DesktopTests")]
 [assembly: AssemblyTitle("SmartDNS App Bridge")]
 [assembly: AssemblyDescription("Selective application routing for SmartDNS AI Gateway")]
 [assembly: AssemblyCompany("Flaunti")]
 [assembly: AssemblyProduct("SmartDNS App Bridge")]
-[assembly: AssemblyVersion("0.1.7.0")]
-[assembly: AssemblyFileVersion("0.1.7.0")]
+[assembly: AssemblyVersion("0.1.8.0")]
+[assembly: AssemblyFileVersion("0.1.8.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8",FrameworkDisplayName=".NET Framework 4.8")]
 
 namespace SmartDNS {
@@ -310,7 +311,7 @@ namespace SmartDNS {
                 BorderStyle=BorderStyle.FixedSingle,BackColor=Theme.Card,ForeColor=Theme.Muted,Font=new Font("Consolas",8),MaxLength=0}; logsPage.Controls.Add(logBox);
             statusNotice=LabelAt(logsPage,"",0,481,803,29,9,false,Theme.Amber);
             footer=LabelAt(this,"",28,688,690,22,8,false,Theme.Muted);
-            LabelAt(this,"v0.1.7",771,688,65,22,8,false,Theme.Muted);
+            LabelAt(this,"v0.1.8",771,688,65,22,8,false,Theme.Muted);
             ShowPage("home");
         }
         protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); using(var p=new Pen(Theme.Border)) e.Graphics.DrawRectangle(p,0,0,Width-1,Height-1); }
@@ -576,7 +577,7 @@ namespace SmartDNS {
             Directory.CreateDirectory(previewDir);ShowPage("home");Render("AppBridge-dashboard.png");
             server.Text="203.0.113.42";ShowPage("settings");Render("AppBridge-settings.png");
             ShowPage("logs");diagnosticOutput.Text="Сервер доступен. TLS-сертификат chatgpt.com проверен.";diagnosticOutput.ForeColor=Theme.Green;
-            logBox.Text="2026-10-16 03:42:01 INFO READY v0.1.7\r\n2026-10-16 03:42:03 INFO GATEWAY | host=chatgpt.com\r\n2026-10-16 03:42:04 INFO GATEWAY | host=auth.openai.com\r\n2026-10-16 03:42:05 INFO DIRECT | host=example.com";
+            logBox.Text="2026-10-16 03:42:01 INFO READY v0.1.8\r\n2026-10-16 03:42:03 INFO GATEWAY | host=chatgpt.com\r\n2026-10-16 03:42:04 INFO GATEWAY | host=auth.openai.com\r\n2026-10-16 03:42:05 INFO DIRECT | host=example.com";
             Render("AppBridge-journal.png");exiting=true;Close();
         }
         void Render(string name) {overview.Refresh();Invalidate(true);Update();Application.DoEvents();using(var bitmap=new Bitmap(Width,Height)) {using(var g=Graphics.FromImage(bitmap))g.CopyFromScreen(PointToScreen(Point.Empty),Point.Empty,Size);bitmap.Save(Path.Combine(previewDir,name),System.Drawing.Imaging.ImageFormat.Png);}}

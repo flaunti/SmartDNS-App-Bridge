@@ -1,6 +1,10 @@
 // Built as an asInvoker console harness; never starts the packet engine or ChatGPT.
 using System;
 using System.Drawing;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
 using System.IO;
 using System.Reflection;
 using System.Security.Principal;
@@ -47,18 +51,90 @@ namespace SmartDNS {
         static void CheckboxContract() {
             using(var host=new Form())using(var check=new SoftCheckBox {Text="Запускать ChatGPT при подключении",Size=new Size(415,28),Checked=true}) {
                 host.Controls.Add(check);host.Show();check.Focus();Application.DoEvents();
+                Assert(!typeof(CheckBox).IsAssignableFrom(typeof(SoftCheckBox)),"Checkbox has no inherited native renderer");
+                var className=new StringBuilder(256);GetClassName(check.Handle,className,className.Capacity);
+                Assert(className.ToString().IndexOf("BUTTON",StringComparison.OrdinalIgnoreCase)<0,"Checkbox HWND is not a native BUTTON");
+                int changes=0;check.CheckedChanged+=delegate{changes++;};
+                SendMessage(check.Handle,0x201,new IntPtr(1),new IntPtr((10<<16)|50));
+                SendMessage(check.Handle,0x202,IntPtr.Zero,new IntPtr((10<<16)|50));
+                Assert(!check.Checked&&changes==1,"Mouse click on the caption toggles the checkbox once");
+                check.AccessibilityObject.DoDefaultAction();
+                Assert(check.Checked&&changes==2,"Accessibility action toggles the checkbox once");
                 Assert(check.AccessibilityObject.Role==AccessibleRole.CheckButton&&(check.AccessibilityObject.State&AccessibleStates.Checked)!=0,"Checkbox exposes its role and checked state to accessibility tools");
-                var down=typeof(CheckBox).GetMethod("OnKeyDown",BindingFlags.NonPublic|BindingFlags.Instance);
-                var up=typeof(CheckBox).GetMethod("OnKeyUp",BindingFlags.NonPublic|BindingFlags.Instance);
+                var down=typeof(SoftCheckBox).GetMethod("OnKeyDown",BindingFlags.NonPublic|BindingFlags.Instance);
+                var up=typeof(SoftCheckBox).GetMethod("OnKeyUp",BindingFlags.NonPublic|BindingFlags.Instance);
                 down.Invoke(check,new object[]{new KeyEventArgs(Keys.Space)});up.Invoke(check,new object[]{new KeyEventArgs(Keys.Space)});
                 Assert(!check.Checked,"Space toggles the focused checkbox");
                 check.Checked=true;check.Enabled=false;
+                check.PerformClick();check.AccessibilityObject.DoDefaultAction();
+                Assert(check.Checked,"Disabled checkbox rejects click and accessibility activation");
+                check.Enabled=true;down.Invoke(check,new object[]{new KeyEventArgs(Keys.Space)});check.Enabled=false;
+                up.Invoke(check,new object[]{new KeyEventArgs(Keys.Space)});
+                Assert(check.Checked,"Disabling during Space cancels the pending toggle");
                 using(var bitmap=new Bitmap(check.Width,check.Height)) {
                     check.DrawToBitmap(bitmap,check.ClientRectangle);int readable=0;
                     for(int y=0;y<bitmap.Height;y++)for(int x=40;x<bitmap.Width;x++) {var c=bitmap.GetPixel(x,y);if(c.R>120&&c.G>120&&c.B>120)readable++;}
                     Assert(readable>150,"Disabled checkbox caption remains readable on the dark background");
                 }
                 host.Close();
+            }
+        }
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd,StringBuilder name,int count);
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr wparam,IntPtr lparam);
+        static void Pump(int milliseconds) {
+            var watch=Stopwatch.StartNew();while(watch.ElapsedMilliseconds<milliseconds){Application.DoEvents();Thread.Sleep(10);}
+        }
+        static void ScreenMatches(SoftCheckBox check,string phase) {
+            using(var expected=new Bitmap(check.Width,check.Height))using(var actual=new Bitmap(check.Width,check.Height)) {
+                using(var cg=check.CreateGraphics())expected.SetResolution(cg.DpiX,cg.DpiY);
+                // Capture first: WM_PRINT must never prepare the screen for this assertion.
+                using(var g=Graphics.FromImage(actual))g.CopyFromScreen(check.PointToScreen(Point.Empty),Point.Empty,check.Size);
+                check.DrawToBitmap(expected,check.ClientRectangle);
+                int different=0,light=0;
+                for(int y=0;y<actual.Height;y++)for(int x=0;x<actual.Width;x++) {
+                    var a=actual.GetPixel(x,y);var b=expected.GetPixel(x,y);
+                    if(Math.Abs(a.R-b.R)>12||Math.Abs(a.G-b.G)>12||Math.Abs(a.B-b.B)>12)different++;
+                    if(x>40&&a.R>120&&a.G>120&&a.B>120)light++;
+                }
+                Assert(light>120,"Live checkbox caption is visible: "+phase+" / "+check.Text);
+                Assert(different<actual.Width*actual.Height*.025,"Live pixels match the sole renderer: "+phase+" / "+check.Text+" (different="+different+")");
+            }
+        }
+        static void CaptureLive(AppForm form,string output,string phase) {
+            foreach(string name in new[]{"quic","startWithWindows","launchChatGPT"})ScreenMatches(Field<SoftCheckBox>(form,name),phase);
+            using(var bitmap=new Bitmap(form.ClientSize.Width,form.ClientSize.Height)) {
+                using(var g=Graphics.FromImage(bitmap))g.CopyFromScreen(form.PointToScreen(Point.Empty),Point.Empty,form.ClientSize);
+                bitmap.Save(Path.Combine(output,"live-"+phase+".png"));
+            }
+        }
+        static void LiveWindow(string output) {
+            Assert(Path.GetFileName(typeof(AppForm).Assembly.Location)=="AppBridge.exe","Live window uses the actual release assembly");
+            var cursor=Cursor.Position;
+            using(var form=new AppForm(false,null)) {
+                try {
+                    Cursor.Position=new Point(0,0);form.TopMost=true;form.Show();form.Activate();
+                    // Normal startup, real polling timer, no preview and no packet engine.
+                    Pump(1300);CaptureLive(form,output,"startup");
+                    for(int i=0;i<3;i++) {
+                        Field<SoftButton>(form,"navHome").PerformClick();Pump(60);
+                        Field<SoftButton>(form,"navLogs").PerformClick();Pump(60);
+                        Field<SoftButton>(form,"navSettings").PerformClick();Pump(100);
+                    }
+                    CaptureLive(form,output,"tabs-and-timer");
+                    form.Hide();Pump(80);form.Show();form.Activate();Pump(300);
+                    CaptureLive(form,output,"restore");
+                    Field<System.Windows.Forms.Timer>(form,"timer").Stop();
+                    Field<SoftCheckBox>(form,"launchChatGPT").Checked=true;
+                    Call(form,"UpdateSettingsState",true);form.Refresh();Pump(100);
+                    CaptureLive(form,output,"locked");
+                    foreach(string name in new[]{"quic","startWithWindows","launchChatGPT"}) {
+                        var c=Field<SoftCheckBox>(form,name);c.Invalidate(new Rectangle(0,c.Height/2,c.Width,c.Height/2));c.Update();
+                    }
+                    Pump(100);CaptureLive(form,output,"partial-repaint");
+                } finally {
+                    typeof(AppForm).GetField("exiting",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(form,true);
+                    form.Close();Cursor.Position=cursor;
+                }
             }
         }
         static void Layout(string output,float factor) {
@@ -90,7 +166,7 @@ namespace SmartDNS {
             try {
                 Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
                 string output=args[0];Directory.CreateDirectory(output);
-                StartupContract();LaunchContract();CheckboxContract();
+                StartupContract();LaunchContract();CheckboxContract();LiveWindow(output);
                 foreach(float factor in new[]{1f,1.25f,1.5f})Layout(output,factor);
                 Console.WriteLine("Desktop checks passed: "+checks);return 0;
             } catch(Exception e) {Console.Error.WriteLine(e);return 1;}

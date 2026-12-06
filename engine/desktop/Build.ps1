@@ -34,13 +34,16 @@ Write-Host (Join-Path $root 'AppBridge.exe')
 if ($RunDesktopTests) {
     $testExe = Join-Path $root 'DesktopTests.exe'
     try {
-        $testArguments = @('/target:exe','/main:SmartDNS.DesktopTests',('/out:{0}' -f $testExe)) + @($arguments | Where-Object { $_ -notlike '/win32res:*' -and $_ -notlike '/out:*' -and $_ -ne '/target:winexe' })
-        $testArguments += (Join-Path $PSScriptRoot 'tests\DesktopTests.cs')
+        # Load the actual release assembly: tests must not compile another copy of the UI.
+        $testArguments = @('/nologo','/codepage:65001','/noconfig','/nostdlib+','/target:exe','/platform:x64','/warnaserror+',('/out:{0}' -f $testExe))
+        $testArguments += @($arguments | Where-Object { $_ -like '/reference:*' })
+        $testArguments += @(('/reference:{0}' -f (Join-Path $root 'AppBridge.exe')),(Join-Path $PSScriptRoot 'tests\DesktopTests.cs'))
+        Copy-Item -LiteralPath (Join-Path $root 'AppBridge.exe.config') -Destination ($testExe + '.config')
         & $csc @testArguments
         if ($LASTEXITCODE -ne 0) { throw 'Desktop test compilation failed.' }
         & $testExe (Join-Path $root 'ui-checks')
         if ($LASTEXITCODE -ne 0) { throw 'Desktop tests failed.' }
-    } finally { Remove-Item -LiteralPath $testExe -Force -ErrorAction SilentlyContinue }
+    } finally { Remove-Item -LiteralPath $testExe,($testExe + '.config') -Force -ErrorAction SilentlyContinue }
 }
 } finally {
     Remove-Item -LiteralPath $resources -Force -ErrorAction SilentlyContinue
