@@ -34,8 +34,8 @@ Write-Host (Join-Path $root 'AppBridge.exe')
 if ($RunDesktopTests) {
     $testExe = Join-Path $root 'DesktopTests.exe'
     try {
-        $testArguments = @($arguments | Where-Object { $_ -notlike '/win32res:*' -and $_ -notlike '/out:*' -and $_ -ne '/target:winexe' })
-        $testArguments += @('/target:exe','/main:SmartDNS.DesktopTests',('/out:{0}' -f $testExe),(Join-Path $PSScriptRoot 'tests\DesktopTests.cs'))
+        $testArguments = @('/target:exe','/main:SmartDNS.DesktopTests',('/out:{0}' -f $testExe)) + @($arguments | Where-Object { $_ -notlike '/win32res:*' -and $_ -notlike '/out:*' -and $_ -ne '/target:winexe' })
+        $testArguments += (Join-Path $PSScriptRoot 'tests\DesktopTests.cs')
         & $csc @testArguments
         if ($LASTEXITCODE -ne 0) { throw 'Desktop test compilation failed.' }
         & $testExe (Join-Path $root 'ui-checks')
