@@ -22,8 +22,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Selective application routing for SmartDNS AI Gateway")]
 [assembly: AssemblyCompany("Flaunti")]
 [assembly: AssemblyProduct("SmartDNS App Bridge")]
-[assembly: AssemblyVersion("0.1.8.0")]
-[assembly: AssemblyFileVersion("0.1.8.0")]
+[assembly: AssemblyVersion("0.1.9.0")]
+[assembly: AssemblyFileVersion("0.1.9.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8",FrameworkDisplayName=".NET Framework 4.8")]
 
 namespace SmartDNS {
@@ -189,7 +189,7 @@ namespace SmartDNS {
         public static IEnumerable<object> Array(object o) { return o is IEnumerable&&!(o is string)?((IEnumerable)o).Cast<object>():Enumerable.Empty<object>(); }
     }
     class CommandResult { public int Code; public string Output; }
-    class AppForm : Form {
+    partial class AppForm : Form {
         const string StopEvent=@"Global\SmartDNS.AppBridge.v0.1.Stop", BackendMutex=@"Global\SmartDNS.AppBridge.v0.1.Mutex";
         readonly string root=AppDomain.CurrentDomain.BaseDirectory;
         readonly JavaScriptSerializer json=new JavaScriptSerializer();
@@ -228,29 +228,15 @@ namespace SmartDNS {
             preview=previewMode; previewDir=output;
             Text="SmartDNS App Bridge"; Font=new Font("Segoe UI",9); ForeColor=Theme.Text; BackColor=Theme.Bg;
             AutoScaleDimensions=new SizeF(96,96); AutoScaleMode=AutoScaleMode.Dpi;
-            ClientSize=new Size(860,720); FormBorderStyle=FormBorderStyle.None; StartPosition=FormStartPosition.CenterScreen;
-            DoubleBuffered=true; MaximizeBox=false; MinimizeBox=true; KeyPreview=true;
+            FormBorderStyle=FormBorderStyle.Sizable; ClientSize=new Size(1120,790); StartPosition=FormStartPosition.CenterScreen;
+            DoubleBuffered=true; MaximizeBox=true; MinimizeBox=true; KeyPreview=true;
             iconOn=LoadIcon("AppBridge.ico"); iconOff=LoadIcon("AppBridgeOff.ico"); if(iconOn!=null) Icon=iconOn;
             Build(); LoadSettings(); LoadStartup();
             if(!preview) SetupTray();
             timer.Interval=500; timer.Tick+=delegate { RefreshState(); }; timer.Start();
-            Shown+=delegate { FitToScreen(); if(preview) {if(capturePreview){var capture=new System.Windows.Forms.Timer();capture.Interval=250;capture.Tick+=delegate{capture.Stop();CapturePreview();capture.Dispose();};capture.Start();}} else { RefreshState(); if(autoStart)Hide(); else if(!IsBackendRunning()&&actionError.Length==0)RequireGateway(); try { int v=2; DwmSetWindowAttribute(Handle,33,ref v,4); } catch { } } };
+            Shown+=delegate { FitToScreen(); if(preview) {if(capturePreview){var capture=new System.Windows.Forms.Timer();capture.Interval=250;capture.Tick+=delegate{capture.Stop();CapturePreview();capture.Dispose();};capture.Start();}} else { RefreshState(); if(autoStart)Hide(); else if(!IsBackendRunning()&&actionError.Length==0)RequireGateway(); try { int v=1; DwmSetWindowAttribute(Handle,20,ref v,4); } catch { } } };
             FormClosing+=OnClosing; FormClosed+=delegate { CancelChatGPT();timer.Stop(); if(tray!=null) { tray.Visible=false; tray.Dispose(); } if(iconOn!=null)iconOn.Dispose(); if(iconOff!=null)iconOff.Dispose(); };
             KeyDown+=delegate(object sender,KeyEventArgs e) { if(e.KeyCode==Keys.Escape) { if(!preview)Hide(); } };
-        }
-        void FitToScreen() {
-            var area=Screen.FromControl(this).WorkingArea;
-            // Windows can cap the outer form BEFORE Shown while DPI-scaled children
-            // retain their full size. Measure the layout, not the already-capped form.
-            float layoutScale=footer.Top/688f;
-            float contentWidth=860f*layoutScale,contentHeight=720f*layoutScale;
-            float factor=Math.Min(1f,Math.Min((area.Width-32f)/contentWidth,(area.Height-32f)/contentHeight));
-            if(factor<1f) {Scale(new SizeF(factor,factor));ScaleFonts(this,factor);}
-            ClientSize=new Size((int)Math.Round(contentWidth*factor),(int)Math.Round(contentHeight*factor));
-            Location=new Point(area.Left+(area.Width-Width)/2,area.Top+(area.Height-Height)/2);
-        }
-        void ScaleFonts(Control parent,float factor) {
-            foreach(Control c in parent.Controls) {c.Font=new Font(c.Font.FontFamily,c.Font.Size*factor,c.Font.Style);ScaleFonts(c,factor);}
         }
         Icon LoadIcon(string name) { using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(name)) { if(stream==null)return null; using(var icon=new Icon(stream)) return (Icon)icon.Clone(); } }
         Label LabelAt(Control parent,string text,int x,int y,int w,int h,int points=10,bool bold=false,Color? color=null) {
@@ -268,13 +254,6 @@ namespace SmartDNS {
             frame.Controls.Add(box); p.Controls.Add(frame); return box;
         }
         void Build() {
-            var titleBar=new Panel {Location=new Point(1,1),Size=new Size(858,78),BackColor=Theme.Bg}; Controls.Add(titleBar);
-            titleBar.Paint+=delegate(object sender,PaintEventArgs e){var state=e.Graphics.Save();e.Graphics.ScaleTransform(titleBar.Width/858f,titleBar.Height/78f);Theme.BridgeMark(e.Graphics,28,20,34);e.Graphics.Restore(state);};
-            titleBar.MouseDown+=delegate(object s,MouseEventArgs e){if(e.Button==MouseButtons.Left&&Environment.OSVersion.Platform==PlatformID.Win32NT){ReleaseCapture();SendMessage(Handle,0xA1,2,0);}};
-            var brand=LabelAt(titleBar,"SmartDNS",76,19,300,27,16,true); brand.MouseDown+=delegate(object s,MouseEventArgs e){if(e.Button==MouseButtons.Left&&Environment.OSVersion.Platform==PlatformID.Win32NT){ReleaseCapture();SendMessage(Handle,0xA1,2,0);}};
-            LabelAt(titleBar,"APP BRIDGE",77,49,300,20,8,false,Theme.Muted);
-            var min=ButtonAt(titleBar,"—",754,18,38,34); min.Glyph="minimize";min.Text="";min.Quiet=true; min.TabStop=false; min.AccessibleName="Свернуть"; min.Click+=delegate { WindowState=FormWindowState.Minimized; };
-            var close=ButtonAt(titleBar,"×",800,18,38,34); close.Glyph="close";close.Text="";close.Quiet=true; close.TabStop=false; close.Font=new Font("Segoe UI",15); close.AccessibleName="Свернуть в трей"; close.Click+=delegate { Close(); };
             navHome=ButtonAt(this,"Подключение",28,94,158,36); navHome.Quiet=true; navHome.Click+=delegate { ShowPage("home"); };
             navSettings=ButtonAt(this,"Настройки",194,94,138,36); navSettings.Quiet=true; navSettings.Click+=delegate { ShowPage("settings"); };
             navLogs=ButtonAt(this,"Журнал",340,94,120,36); navLogs.Quiet=true; navLogs.Click+=delegate { ShowPage("logs"); };
@@ -283,22 +262,7 @@ namespace SmartDNS {
             connect=ButtonAt(overview,"Включить",584,52,194,49,true); connect.Click+=async delegate { await Toggle(); };
             var journal=ButtonAt(overview,"Открыть →",664,403,118,25); journal.Quiet=true; journal.Font=new Font("Segoe UI",8); journal.Click+=delegate { ShowPage("logs"); };
             settings=new Panel {Location=home.Location,Size=home.Size,BackColor=Theme.Bg,Visible=false}; Controls.Add(settings);
-            LabelAt(settings,"Настройки подключения",0,0,650,35,19,true);
-            LabelAt(settings,"Изменения применяются при следующем включении моста.",0,42,790,25,9,false,Theme.Muted);
-            LabelAt(settings,"Адрес сервера",0,85,300,24,10,true); server=Field(settings,0,114,350,43);
-            quic=new SoftCheckBox {Text="Предпочитать TCP",Location=new Point(388,119),Size=new Size(390,25),Font=new Font("Segoe UI",10),ForeColor=Theme.Text,BackColor=Theme.Bg}; settings.Controls.Add(quic);
-            LabelAt(settings,"Отключать QUIC только для выбранных приложений",388,150,410,24,8,false,Theme.Muted);
-            LabelAt(settings,"Приложения",0,180,350,26,10,true); LabelAt(settings,"Домены через сервер",388,180,400,26,10,true);
-            processes=Field(settings,0,214,350,119,true); domains=Field(settings,388,214,415,119,true);
-            LabelAt(settings,"По одному имени .exe на строку",0,344,350,24,8,false,Theme.Muted);
-            LabelAt(settings,"Домены должны быть разрешены и на VPS",388,344,410,24,8,false,Theme.Muted);
-            startWithWindows=new SoftCheckBox {Text="Запускать с Windows",Location=new Point(0,378),Size=new Size(350,28)};settings.Controls.Add(startWithWindows);
-            LabelAt(settings,"Сохраняется сразу · запуск в трей",0,412,350,23,8,false,Theme.Muted);
-            startWithWindows.CheckedChanged+=async delegate {if(!loadingStartup)await ChangeStartup();};
-            launchChatGPT=new SoftCheckBox {Text="Запускать ChatGPT при подключении",Location=new Point(388,378),Size=new Size(415,28)};settings.Controls.Add(launchChatGPT);
-            LabelAt(settings,"После готовности моста, без повторного запуска.",388,412,415,23,8,false,Theme.Muted);
-            settingsNotice=LabelAt(settings,"",0,452,565,43,9,false,Theme.Muted);((SmoothLabel)settingsNotice).Wrap=true;
-            save=ButtonAt(settings,"Сохранить",614,449,189,46,true); save.Click+=async delegate { await SaveSettings(); };
+            BuildSettings();
             logsPage=new Panel {Location=home.Location,Size=home.Size,BackColor=Theme.Bg,Visible=false}; Controls.Add(logsPage);
             LabelAt(logsPage,"Журнал и диагностика",0,0,680,34,19,true);
             LabelAt(logsPage,"Ошибки подключения и маршруты приложений — в одном месте.",0,42,790,25,9,false,Theme.Muted);
@@ -311,13 +275,14 @@ namespace SmartDNS {
                 BorderStyle=BorderStyle.FixedSingle,BackColor=Theme.Card,ForeColor=Theme.Muted,Font=new Font("Consolas",8),MaxLength=0}; logsPage.Controls.Add(logBox);
             statusNotice=LabelAt(logsPage,"",0,481,803,29,9,false,Theme.Amber);
             footer=LabelAt(this,"",28,688,690,22,8,false,Theme.Muted);
-            LabelAt(this,"v0.1.8",771,688,65,22,8,false,Theme.Muted);
+            versionLabel=LabelAt(this,"v0.1.9",771,688,65,22,8,false,Theme.Muted);
+            BuildViewport();
             ShowPage("home");
         }
-        protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); using(var p=new Pen(Theme.Border)) e.Graphics.DrawRectangle(p,0,0,Width-1,Height-1); }
+        protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); using(var p=new Pen(Theme.Border)) e.Graphics.DrawRectangle(p,0,0,ClientSize.Width-1,ClientSize.Height-1); }
         void ShowPage(string selected) { page=selected; home.Visible=selected=="home"; settings.Visible=selected=="settings"; logsPage.Visible=selected=="logs";
             navHome.Selected=selected=="home"; navSettings.Selected=selected=="settings"; navLogs.Selected=selected=="logs";
-            navHome.Invalidate();navSettings.Invalidate();navLogs.Invalidate(); if(selected=="logs")RefreshLog();if(selected!="settings")startupFeedback=""; }
+            navHome.Invalidate();navSettings.Invalidate();navLogs.Invalidate(); if(selected=="logs")RefreshLog();if(selected!="settings")startupFeedback=""; ArrangePages(); }
         string ReadShared(string path) { using(var s=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)) using(var r=new StreamReader(s,Encoding.UTF8,true)) return r.ReadToEnd(); }
         Dictionary<string,object> ReadJson(string path) { return json.DeserializeObject(ReadShared(path)) as Dictionary<string,object>; }
         void LoadSettings() {
@@ -577,7 +542,7 @@ namespace SmartDNS {
             Directory.CreateDirectory(previewDir);ShowPage("home");Render("AppBridge-dashboard.png");
             server.Text="203.0.113.42";ShowPage("settings");Render("AppBridge-settings.png");
             ShowPage("logs");diagnosticOutput.Text="Сервер доступен. TLS-сертификат chatgpt.com проверен.";diagnosticOutput.ForeColor=Theme.Green;
-            logBox.Text="2026-10-16 03:42:01 INFO READY v0.1.8\r\n2026-10-16 03:42:03 INFO GATEWAY | host=chatgpt.com\r\n2026-10-16 03:42:04 INFO GATEWAY | host=auth.openai.com\r\n2026-10-16 03:42:05 INFO DIRECT | host=example.com";
+            logBox.Text="2026-10-16 03:42:01 INFO READY v0.1.9\r\n2026-10-16 03:42:03 INFO GATEWAY | host=chatgpt.com\r\n2026-10-16 03:42:04 INFO GATEWAY | host=auth.openai.com\r\n2026-10-16 03:42:05 INFO DIRECT | host=example.com";
             Render("AppBridge-journal.png");exiting=true;Close();
         }
         void Render(string name) {overview.Refresh();Invalidate(true);Update();Application.DoEvents();using(var bitmap=new Bitmap(Width,Height)) {using(var g=Graphics.FromImage(bitmap))g.CopyFromScreen(PointToScreen(Point.Empty),Point.Empty,Size);bitmap.Save(Path.Combine(previewDir,name),System.Drawing.Imaging.ImageFormat.Png);}}

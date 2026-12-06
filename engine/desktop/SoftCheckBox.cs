@@ -39,11 +39,18 @@ namespace SmartDNS {
         protected override void OnMouseDown(MouseEventArgs e) {if(Enabled&&e.Button==MouseButtons.Left)Focus();base.OnMouseDown(e);}
         protected override void OnMouseEnter(EventArgs e) {hover=true;Invalidate();base.OnMouseEnter(e);}
         protected override void OnMouseLeave(EventArgs e) {hover=false;Invalidate();base.OnMouseLeave(e);}
+        const TextFormatFlags CaptionFlags=TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.WordBreak;
+        int Unit(float n){return Math.Max(1,(int)Math.Round(n*DeviceDpi/96f));}
+        public override Size GetPreferredSize(Size proposed) {
+            int prefix=Unit(32),w=proposed.Width>prefix?proposed.Width-prefix:10000;
+            var size=TextRenderer.MeasureText(Text,Font,new Size(w,0),CaptionFlags);
+            return new Size(prefix+Math.Max(1,size.Width)+Unit(2),Math.Max(Unit(34),size.Height+Unit(8)));
+        }
         protected override void OnPaintBackground(PaintEventArgs e) {e.Graphics.Clear(BackColor);}
         protected override void OnPaint(PaintEventArgs e) {
             var g=e.Graphics;g.Clear(BackColor);g.SmoothingMode=SmoothingMode.AntiAlias;
             g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            float edge=Math.Min(Height-6,Math.Max(12,Font.GetHeight(g)));
+            float edge=Unit(18);
             float x=2,y=(Height-edge)/2;
             Color border=(Enabled&&((Focused&&ShowFocusCues)||hover))||Checked?Theme.Purple:Theme.Muted;
             Theme.Box(g,new RectangleF(x,y,edge,edge),Checked?Color.FromArgb(43,34,66):Theme.Card,3,border);
@@ -51,9 +58,9 @@ namespace SmartDNS {
                 pen.StartCap=pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
                 g.DrawLines(pen,new[]{new PointF(x+edge*.23f,y+edge*.50f),new PointF(x+edge*.43f,y+edge*.70f),new PointF(x+edge*.79f,y+edge*.29f)});
             }
-            using(var brush=new SolidBrush(Enabled?ForeColor:Theme.ReadOnlyText))
-            using(var format=new StringFormat {LineAlignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap})
-                g.DrawString(Text,Font,brush,new RectangleF(edge+12,0,Math.Max(1,Width-edge-14),Height),format);
+            int prefix=Unit(32),width=Math.Max(1,Width-prefix-Unit(2));
+            int h=TextRenderer.MeasureText(g,Text,Font,new Size(width,0),CaptionFlags).Height;
+            TextRenderer.DrawText(g,Text,Font,new Rectangle(prefix,Math.Max(0,(Height-h)/2),width,h),Enabled?ForeColor:Theme.ReadOnlyText,CaptionFlags);
         }
         protected override void OnEnabledChanged(EventArgs e) {spacePressed=false;Invalidate();base.OnEnabledChanged(e);}
         protected override void OnGotFocus(EventArgs e) {Invalidate();base.OnGotFocus(e);}

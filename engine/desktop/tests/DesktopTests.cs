@@ -2,6 +2,7 @@
 using System;
 using System.Drawing;
 using System.Diagnostics;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -102,8 +103,8 @@ namespace SmartDNS {
         }
         static void CaptureLive(AppForm form,string output,string phase) {
             foreach(string name in new[]{"quic","startWithWindows","launchChatGPT"})ScreenMatches(Field<SoftCheckBox>(form,name),phase);
-            using(var bitmap=new Bitmap(form.ClientSize.Width,form.ClientSize.Height)) {
-                using(var g=Graphics.FromImage(bitmap))g.CopyFromScreen(form.PointToScreen(Point.Empty),Point.Empty,form.ClientSize);
+            using(var bitmap=new Bitmap(form.Width,form.Height)) {
+                using(var g=Graphics.FromImage(bitmap))g.CopyFromScreen(form.Location,Point.Empty,form.Size);
                 bitmap.Save(Path.Combine(output,"live-"+phase+".png"));
             }
         }
@@ -141,9 +142,19 @@ namespace SmartDNS {
             using(var form=new AppForm(true,output,false,false)) {
                 // Avoid preview's timer/screen capture: use DrawToBitmap without a display dependency.
                 form.Show();Field<System.Windows.Forms.Timer>(form,"timer").Stop();
-                if(factor!=1f){form.Scale(new SizeF(factor,factor));Call(form,"ScaleFonts",form,factor);}
-                Call(form,"FitToScreen");form.CreateControl();Call(form,"ShowPage","settings");
-                foreach(Control c in form.Controls)Assert(c.Right<=form.ClientSize.Width+1&&c.Bottom<=form.ClientSize.Height+1,"Top-level content fits the actual window: "+c.GetType().Name+" ("+factor+")");
+                // Resize the real frame; increase the configured text independently of available space.
+                form.Size=new Size((int)(1110/factor), (int)(800/factor));
+                form.CreateControl();Call(form,"ShowPage","settings");
+                var panel=Field<TableLayoutPanel>(form,"options");
+                foreach(Control c in panel.Controls)if(c is Label||c is SoftCheckBox)c.Font=new Font(c.Font.FontFamily,c.Font.Size*factor,c.Font.Style);
+                panel.PerformLayout();Application.DoEvents();
+                Assert(form.FormBorderStyle==FormBorderStyle.Sizable&&form.MaximizeBox&&form.Text=="SmartDNS App Bridge","Full native caption and resizable window");
+                foreach(var c in panel.Controls.OfType<SoftCheckBox>()) {
+                    int h=c.GetPreferredSize(new Size(c.Width,0)).Height;
+                    Assert(c.Height>=h-1,"Complete checkbox caption at increased text size: "+c.Text);
+                }
+                Assert(panel.GetColumnWidths()[0]>0 && Math.Abs(panel.GetColumnWidths()[0]-panel.GetColumnWidths()[2])<=2,"Balanced settings columns after resizing");
+                Assert(panel.Controls.OfType<Label>().All(c=>c.Height>=c.GetPreferredSize(new Size(c.Width,0)).Height-1),"Labels have enough height for wrapped text");
                 var server=Field<TextBox>(form,"server");server.Text="203.0.113.42";
                 Field<SoftCheckBox>(form,"launchChatGPT").Checked=true;
                 Field<SoftCheckBox>(form,"quic").Checked=true;
