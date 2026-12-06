@@ -1,6 +1,8 @@
 // All three pages measure native text in points. Resizing changes the layout, not the type size.
 using System;
 using System.Drawing;
+using System.IO;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows.Forms;
 
@@ -136,7 +138,7 @@ namespace SmartDNS {
             b=Place(diagnosticOutput,inset,b+Px(4),inner-bw-gap);
             diagnostic.SetBounds(w-inset-bw,inset,bw,ButtonHeight(diagnostic));
             probeCard.SetBounds(0,y,w,Math.Max(b,diagnostic.Bottom)+inset);y=probeCard.Bottom+gap;
-            var actions=new[]{logsFilter,copyLogs,folderButton};int bar=actions.Sum(ButtonWidth)+2*Px(6);
+            var actions=new[]{logsFilter,copyLogs,folderButton};int bar=actions.Sum(a=>ButtonWidth(a))+2*Px(6);
             bool wrap=bar+TextRenderer.MeasureText(eventsTitle.Text,eventsTitle.Font).Width+gap>inner;
             int lineY=inset,tx=wrap?inset:w-inset-bar;
             b=Place(eventsTitle,inset,inset,wrap?inner:inner-bar-gap);
