@@ -66,7 +66,8 @@ namespace SmartDNS {
                 // Avoid preview's timer/screen capture: use DrawToBitmap without a display dependency.
                 form.Show();Field<System.Windows.Forms.Timer>(form,"timer").Stop();
                 if(factor!=1f){form.Scale(new SizeF(factor,factor));Call(form,"ScaleFonts",form,factor);}
-                form.CreateControl();Call(form,"ShowPage","settings");
+                Call(form,"FitToScreen");form.CreateControl();Call(form,"ShowPage","settings");
+                foreach(Control c in form.Controls)Assert(c.Right<=form.ClientSize.Width+1&&c.Bottom<=form.ClientSize.Height+1,"Top-level content fits the actual window: "+c.GetType().Name+" ("+factor+")");
                 var server=Field<TextBox>(form,"server");server.Text="203.0.113.42";
                 Field<SoftCheckBox>(form,"launchChatGPT").Checked=true;
                 Field<SoftCheckBox>(form,"quic").Checked=true;

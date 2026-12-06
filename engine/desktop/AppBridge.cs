@@ -21,8 +21,8 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Selective application routing for SmartDNS AI Gateway")]
 [assembly: AssemblyCompany("Flaunti")]
 [assembly: AssemblyProduct("SmartDNS App Bridge")]
-[assembly: AssemblyVersion("0.1.6.0")]
-[assembly: AssemblyFileVersion("0.1.6.0")]
+[assembly: AssemblyVersion("0.1.7.0")]
+[assembly: AssemblyFileVersion("0.1.7.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8",FrameworkDisplayName=".NET Framework 4.8")]
 
 namespace SmartDNS {
@@ -239,8 +239,14 @@ namespace SmartDNS {
         }
         void FitToScreen() {
             var area=Screen.FromControl(this).WorkingArea;
-            float factor=Math.Min(1f,Math.Min((area.Width-32f)/Width,(area.Height-32f)/Height));
+            // Windows can cap the outer form BEFORE Shown while DPI-scaled children
+            // retain their full size. Measure the layout, not the already-capped form.
+            float layoutScale=footer.Top/688f;
+            float contentWidth=860f*layoutScale,contentHeight=720f*layoutScale;
+            float factor=Math.Min(1f,Math.Min((area.Width-32f)/contentWidth,(area.Height-32f)/contentHeight));
             if(factor<1f) {Scale(new SizeF(factor,factor));ScaleFonts(this,factor);}
+            ClientSize=new Size((int)Math.Round(contentWidth*factor),(int)Math.Round(contentHeight*factor));
+            Location=new Point(area.Left+(area.Width-Width)/2,area.Top+(area.Height-Height)/2);
         }
         void ScaleFonts(Control parent,float factor) {
             foreach(Control c in parent.Controls) {c.Font=new Font(c.Font.FontFamily,c.Font.Size*factor,c.Font.Style);ScaleFonts(c,factor);}
@@ -262,7 +268,7 @@ namespace SmartDNS {
         }
         void Build() {
             var titleBar=new Panel {Location=new Point(1,1),Size=new Size(858,78),BackColor=Theme.Bg}; Controls.Add(titleBar);
-            titleBar.Paint+=delegate(object sender,PaintEventArgs e){Theme.BridgeMark(e.Graphics,28,20,34);};
+            titleBar.Paint+=delegate(object sender,PaintEventArgs e){var state=e.Graphics.Save();e.Graphics.ScaleTransform(titleBar.Width/858f,titleBar.Height/78f);Theme.BridgeMark(e.Graphics,28,20,34);e.Graphics.Restore(state);};
             titleBar.MouseDown+=delegate(object s,MouseEventArgs e){if(e.Button==MouseButtons.Left&&Environment.OSVersion.Platform==PlatformID.Win32NT){ReleaseCapture();SendMessage(Handle,0xA1,2,0);}};
             var brand=LabelAt(titleBar,"SmartDNS",76,19,300,27,16,true); brand.MouseDown+=delegate(object s,MouseEventArgs e){if(e.Button==MouseButtons.Left&&Environment.OSVersion.Platform==PlatformID.Win32NT){ReleaseCapture();SendMessage(Handle,0xA1,2,0);}};
             LabelAt(titleBar,"APP BRIDGE",77,49,300,20,8,false,Theme.Muted);
@@ -304,7 +310,7 @@ namespace SmartDNS {
                 BorderStyle=BorderStyle.FixedSingle,BackColor=Theme.Card,ForeColor=Theme.Muted,Font=new Font("Consolas",8),MaxLength=0}; logsPage.Controls.Add(logBox);
             statusNotice=LabelAt(logsPage,"",0,481,803,29,9,false,Theme.Amber);
             footer=LabelAt(this,"",28,688,690,22,8,false,Theme.Muted);
-            LabelAt(this,"v0.1.6",771,688,65,22,8,false,Theme.Muted);
+            LabelAt(this,"v0.1.7",771,688,65,22,8,false,Theme.Muted);
             ShowPage("home");
         }
         protected override void OnPaint(PaintEventArgs e) { base.OnPaint(e); using(var p=new Pen(Theme.Border)) e.Graphics.DrawRectangle(p,0,0,Width-1,Height-1); }
@@ -570,7 +576,7 @@ namespace SmartDNS {
             Directory.CreateDirectory(previewDir);ShowPage("home");Render("AppBridge-dashboard.png");
             server.Text="203.0.113.42";ShowPage("settings");Render("AppBridge-settings.png");
             ShowPage("logs");diagnosticOutput.Text="Сервер доступен. TLS-сертификат chatgpt.com проверен.";diagnosticOutput.ForeColor=Theme.Green;
-            logBox.Text="2026-10-16 03:42:01 INFO READY v0.1.6\r\n2026-10-16 03:42:03 INFO GATEWAY | host=chatgpt.com\r\n2026-10-16 03:42:04 INFO GATEWAY | host=auth.openai.com\r\n2026-10-16 03:42:05 INFO DIRECT | host=example.com";
+            logBox.Text="2026-10-16 03:42:01 INFO READY v0.1.7\r\n2026-10-16 03:42:03 INFO GATEWAY | host=chatgpt.com\r\n2026-10-16 03:42:04 INFO GATEWAY | host=auth.openai.com\r\n2026-10-16 03:42:05 INFO DIRECT | host=example.com";
             Render("AppBridge-journal.png");exiting=true;Close();
         }
         void Render(string name) {overview.Refresh();Invalidate(true);Update();Application.DoEvents();using(var bitmap=new Bitmap(Width,Height)) {using(var g=Graphics.FromImage(bitmap))g.CopyFromScreen(PointToScreen(Point.Empty),Point.Empty,Size);bitmap.Save(Path.Combine(previewDir,name),System.Drawing.Imaging.ImageFormat.Png);}}
