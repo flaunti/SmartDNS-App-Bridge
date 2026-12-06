@@ -141,13 +141,25 @@ namespace SmartDNS {
         static void Layout(string output,float factor) {
             using(var form=new AppForm(true,output,false,false)) {
                 // Avoid preview's timer/screen capture: use DrawToBitmap without a display dependency.
-                form.Show();Field<System.Windows.Forms.Timer>(form,"timer").Stop();
+                form.Show();Pump(100);Field<System.Windows.Forms.Timer>(form,"timer").Stop();
                 // Resize the real frame; increase the configured text independently of available space.
                 form.Size=new Size((int)(1110/factor), (int)(800/factor));
                 form.CreateControl();Call(form,"ShowPage","settings");
                 var panel=Field<TableLayoutPanel>(form,"options");
-                foreach(Control c in panel.Controls)if(c is Label||c is SoftCheckBox)c.Font=new Font(c.Font.FontFamily,c.Font.Size*factor,c.Font.Style);
+                foreach(Control c in panel.Controls)if(c is Label||c is SoftCheckBox||c is SoftButton)c.Font=new Font(c.Font.FontFamily,c.Font.Size*factor,c.Font.Style);
+                foreach(string field in new[]{"server","processes","domains"}) {
+                    var input=Field<TextBox>(form,field);input.Font=new Font(input.Font.FontFamily,input.Font.Size*factor,input.Font.Style);
+                }
                 panel.PerformLayout();Application.DoEvents();
+                Assert(Math.Abs(form.Width-(int)(1110/factor))<=1||factor==1f,"Resizing changes the real window width");
+                var viewport=Field<Panel>(form,"viewport");
+                if(factor>1) {
+                    var button=Field<SoftButton>(form,"save");
+                    viewport.ScrollControlIntoView(button);Pump(50);
+                    var visible=viewport.RectangleToScreen(viewport.ClientRectangle);
+                    Assert(visible.Contains(button.RectangleToScreen(button.ClientRectangle)),"Save remains reachable by scrolling a short window");
+                    viewport.AutoScrollPosition=Point.Empty;
+                }
                 Assert(form.FormBorderStyle==FormBorderStyle.Sizable&&form.MaximizeBox&&form.Text=="SmartDNS App Bridge","Full native caption and resizable window");
                 foreach(var c in panel.Controls.OfType<SoftCheckBox>()) {
                     int h=c.GetPreferredSize(new Size(c.Width,0)).Height;

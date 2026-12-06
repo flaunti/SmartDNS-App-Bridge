@@ -75,9 +75,17 @@ namespace SmartDNS {
         TextBox Input(bool multi) {
             var box=new TextBox {Multiline=multi,AcceptsReturn=multi,BorderStyle=BorderStyle.None,Dock=DockStyle.Fill,
                 BackColor=Theme.Card,ForeColor=Theme.Text,Font=new Font("Segoe UI",BodyPt),
-                ScrollBars=multi?ScrollBars.Vertical:ScrollBars.None};
+                WordWrap=false,ScrollBars=ScrollBars.None};
             var panel=new Panel {Height=multi?132:46,Padding=new Padding(12,10,12,8),Dock=DockStyle.Top,BackColor=Theme.Card};
             panel.Paint+=delegate(object sender,PaintEventArgs e){using(var pen=new Pen(Theme.Border))e.Graphics.DrawRectangle(pen,0,0,panel.Width-1,panel.Height-1);};
+            if(multi) {
+                EventHandler update=delegate{
+                    if(box.ClientSize.Height<1)return;
+                    var bars=box.Lines.Length*box.Font.Height>box.ClientSize.Height?ScrollBars.Vertical:ScrollBars.None;
+                    if(box.ScrollBars!=bars)box.ScrollBars=bars;
+                };
+                box.TextChanged+=update;box.SizeChanged+=update;box.FontChanged+=update;
+            }
             panel.Controls.Add(box);return box;
         }
         SoftCheckBox Option(string text) {
