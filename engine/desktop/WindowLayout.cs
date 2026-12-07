@@ -42,6 +42,7 @@ namespace SmartDNS {
                 foreach(var b in new[]{navHome,navSettings,navLogs})navWidth+=ButtonWidth(b)+gap;
                 int x=w-pad-navWidth+gap,y=Px(14),nh=ButtonHeight(navHome);
                 brandIcon.SetBounds(pad,y+(nh-Px(26))/2,Px(26),Px(26));brand.SetBounds(brandIcon.Right+Px(8),y,Math.Max(1,x-brandIcon.Right-Px(16)),nh);
+                brand.Text=brand.Width>=TextRenderer.MeasureText("SmartDNS App Bridge",brand.Font).Width?"SmartDNS App Bridge":"SmartDNS";
                 brand.Visible=brandIcon.Visible=x>Px(210);
                 foreach(var b in new[]{navHome,navSettings,navLogs}) {b.SetBounds(x,y,ButtonWidth(b),nh);x=b.Right+gap;}
                 int bottom=ClientSize.Height-fh-Px(8);

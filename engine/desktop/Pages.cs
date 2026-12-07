@@ -84,13 +84,15 @@ namespace SmartDNS {
             connect.SetBounds(w-inset-bw,inset,bw,ButtonHeight(connect));
             b=Place(serverLine,inset,Math.Max(connect.Bottom,b)+Px(14),inner);
             hero.SetBounds(0,y,w,b+inset);y=hero.Bottom+gap;
-            int mh=0;
+            int valueTop=0;
             for(int i=0;i<3;i++) {
                 int left=i*(w+gap)/3,right=(i+1)*(w+gap)/3-gap,mw=right-left;
                 int yy=Place(metricNames[i],inset,inset,mw-2*inset);
-                yy=Place(metricValues[i],inset,yy+Px(4),mw-2*inset);
-                metrics[i].SetBounds(left,y,mw,yy+inset);mh=Math.Max(mh,metrics[i].Height);
+                valueTop=Math.Max(valueTop,yy);
+                metrics[i].SetBounds(left,y,mw,metrics[i].Height);
             }
+            int mh=0;
+            for(int i=0;i<3;i++)mh=Math.Max(mh,Place(metricValues[i],inset,valueTop+Px(4),metrics[i].Width-2*inset)+inset);
             foreach(var m in metrics)m.Height=mh;y+=mh+gap;
             bool stacked=w<Px(760);int aw=stacked?w:(w-gap)*42/100,rw=stacked?w:w-gap-aw;
             b=Place(appsTitle,inset,inset,aw-2*inset);

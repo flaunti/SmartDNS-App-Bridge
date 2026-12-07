@@ -159,6 +159,8 @@ namespace SmartDNS {
                             Assert(buttons.All(b=>b.Width>=TextRenderer.MeasureText(b.Text,b.Font).Width),"Toolbar captions fit "+mode);
                         }
                         if(page=="home") {
+                            var values=Field<Label[]>(form,"metricValues");
+                            Assert(values.Select(v=>v.Top).Distinct().Count()==1,"Counter values share a baseline: "+mode);
                             var k=Field<SoftButton>(form,"connect");var t=Field<Label>(form,"stateTitle");
                             Assert(!k.Bounds.IntersectsWith(t.Bounds),"Connection action clears status text "+mode);
                         }
