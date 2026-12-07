@@ -206,7 +206,9 @@ namespace SmartDNS {
                     var button=Field<SoftButton>(form,"save");
                     viewport.ScrollControlIntoView(button);Pump(50);
                     var visible=viewport.RectangleToScreen(viewport.ClientRectangle);
-                    Assert(visible.Contains(button.RectangleToScreen(button.ClientRectangle)),"Save remains reachable by scrolling a short window");
+                    var actual=button.RectangleToScreen(button.ClientRectangle);
+                    Assert(visible.Contains(actual),"Save remains reachable by scrolling a short window: viewport="+visible+" save="+actual+
+                        " page="+panel.Parent.Bounds+" table="+panel.Bounds+" scroll="+viewport.AutoScrollPosition+" min="+viewport.AutoScrollMinSize);
                     viewport.AutoScrollPosition=Point.Empty;
                 }
                 Assert(form.FormBorderStyle==FormBorderStyle.Sizable&&form.MaximizeBox&&form.Text=="SmartDNS App Bridge","Full native caption and resizable window");

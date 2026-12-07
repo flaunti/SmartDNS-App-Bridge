@@ -8,7 +8,7 @@ namespace SmartDNS {
         Label versionLabel;
         Panel viewport;
         TableLayoutPanel options;
-        bool arranging;
+        bool arranging,settingsLayoutQueued;
         const int BodyPt=11,HintPt=10;
         int Px(float logical) {return (int)Math.Round(logical*DeviceDpi/96f);}
         void FitToScreen() {
@@ -20,7 +20,11 @@ namespace SmartDNS {
         }
         void BuildViewport() {
             brand=TypeLabel(this,"SmartDNS",15,true);
-            brandIcon=new PictureBox {SizeMode=PictureBoxSizeMode.Zoom,Image=iconOff==null?null:iconOff.ToBitmap()};Controls.Add(brandIcon);
+            brandIcon=new PictureBox {BackColor=Theme.Bg,TabStop=false};Controls.Add(brandIcon);
+            brandIcon.Paint+=delegate(object sender,PaintEventArgs e) {
+                e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                Theme.BridgeMark(e.Graphics,0,0,Math.Min(brandIcon.Width,brandIcon.Height));
+            };
             foreach(var b in new[]{navHome,navSettings,navLogs})b.Font=new Font("Segoe UI",BodyPt);
             footer.Font=new Font("Segoe UI",HintPt);versionLabel.Font=footer.Font;
             viewport=new Panel {AutoScroll=true,BackColor=Theme.Bg};Controls.Add(viewport);
@@ -59,9 +63,14 @@ namespace SmartDNS {
             settings.Width=width;
             int y=Header(settingsTitle,settingsDescription,width);
             // Give available height to the domain and process editors, within a useful range.
-            int listHeight=Math.Max(Px(112),Math.Min(Px(230),height-Px(415)));
-            processes.Parent.Height=domains.Parent.Height=listHeight;
             options.Location=new Point(0,y);options.Width=width;options.PerformLayout();
+            int overhead=options.Height-processes.Parent.Height;
+            int listHeight=Math.Max(Px(100),Math.Min(Px(230),height-y-overhead-Px(4)));
+            if(processes.Parent.Height!=listHeight||domains.Parent.Height!=listHeight){
+                options.SuspendLayout();
+                processes.Parent.Height=domains.Parent.Height=listHeight;
+                options.ResumeLayout(true);
+            }
             return options.Bottom+Px(2);
         }
         Label Caption(string text,int pt,bool bold=false) {
@@ -124,6 +133,11 @@ namespace SmartDNS {
                 if(preferred>0&&preferred!=options.Height)options.Height=preferred;};
             options.Paint+=delegate(object sender,PaintEventArgs e){using(var pen=new Pen(Theme.Border))e.Graphics.DrawRectangle(pen,0,0,options.Width-1,options.Height-1);};
             foreach(Control c in options.Controls)if(c is Label||c is SoftCheckBox||c is SoftButton)c.BackColor=Theme.Card;
+            options.SizeChanged+=delegate {
+                if(arranging||settingsLayoutQueued||page!="settings"||!IsHandleCreated)return;
+                settingsLayoutQueued=true;
+                BeginInvoke((Action)delegate {settingsLayoutQueued=false;if(!IsDisposed&&page=="settings")ArrangePages();});
+            };
             options.PerformLayout();
         }
     }
